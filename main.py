@@ -2,14 +2,16 @@
 from contextlib import asynccontextmanager
 import secrets
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from database import Base, engine, get_db
 import models
+
 from auth import verify_telegram_init_data
+from security import create_access_token, verify_access_token
 
 
 @asynccontextmanager
@@ -35,6 +37,38 @@ app.add_middleware(
 
 class TelegramLogin(BaseModel):
     init_data: str
+
+
+def get_current_user(
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required"
+        )
+
+    token = authorization[7:]
+    user_id = verify_access_token(token)
+
+    if not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired session"
+        )
+
+    user = db.query(models.User).filter(
+        models.User.id == user_id
+    ).first()
+
+    if not user or user.is_banned:
+        raise HTTPException(
+            status_code=403,
+            detail="Account unavailable"
+        )
+
+    return user
 
 
 @app.get("/")
@@ -72,22 +106,20 @@ def telegram_login(
     except ValueError:
         raise HTTPException(
             status_code=500,
-            detail="Bot configuration missing"
+            detail="Authentication configuration missing"
         )
 
     if not telegram_user:
         raise HTTPException(
             status_code=401,
-            detail="Invalid or expired Telegram authentication"
+            detail="Invalid Telegram authentication"
         )
 
     telegram_id = str(telegram_user["id"])
 
-    user = (
-        db.query(models.User)
-        .filter(models.User.telegram_id == telegram_id)
-        .first()
-    )
+    user = db.query(models.User).filter(
+        models.User.telegram_id == telegram_id
+    ).first()
 
     if user and user.is_banned:
         raise HTTPException(
@@ -108,6 +140,27 @@ def telegram_login(
         db.commit()
         db.refresh(user)
 
+    token = create_access_token(user.id)
+
+    return {
+        "status": "success",
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "telegram_id": user.telegram_id,
+            "username": user.username,
+            "first_name": user.first_name,
+            "balance": user.balance,
+            "referral_code": user.referral_code
+        }
+    }
+
+
+@app.get("/api/me")
+def my_profile(
+    user: models.User = Depends(get_current_user)
+):
     return {
         "status": "success",
         "user": {
@@ -123,11 +176,9 @@ def telegram_login(
 
 @app.get("/api/tasks")
 def get_tasks(db: Session = Depends(get_db)):
-    tasks = (
-        db.query(models.Task)
-        .filter(models.Task.is_active.is_(True))
-        .all()
-    )
+    tasks = db.query(models.Task).filter(
+        models.Task.is_active.is_(True)
+    ).all()
 
     return [
         {
