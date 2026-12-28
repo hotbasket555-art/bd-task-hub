@@ -1,4 +1,4 @@
-import os
+from schemas import TaskSubmissionCreateimport os
 import hmac
 from schemas import TaskCreate, TaskUpdate
 from contextlib import asynccontextmanager
@@ -293,3 +293,165 @@ def admin_tasks(
         }
         for task in tasks
     ]
+
+@app.post("/api/tasks/submit")
+def submit_task(
+    data: TaskSubmissionCreate,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    task = db.query(models.Task).filter(
+        models.Task.id == data.task_id,
+        models.Task.is_active.is_(True)
+    ).first()
+
+    if not task:
+        raise HTTPException(404, "Task not found")
+
+    existing = db.query(models.TaskSubmission).filter(
+        models.TaskSubmission.user_id == user.id,
+        models.TaskSubmission.task_id == task.id,
+        models.TaskSubmission.status.in_(["pending", "approved"])
+    ).first()
+
+    if existing:
+        raise HTTPException(
+            409,
+            "You have already submitted this task"
+        )
+
+    submission = models.TaskSubmission(
+        user_id=user.id,
+        task_id=task.id,
+        status="pending"
+    )
+
+    db.add(submission)
+    db.commit()
+    db.refresh(submission)
+
+    return {
+        "status": "success",
+        "message": "Task submitted for review",
+        "submission_id": submission.id
+    }
+
+
+@app.get("/api/admin/submissions")
+def get_submissions(
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    submissions = db.query(
+        models.TaskSubmission
+    ).filter(
+        models.TaskSubmission.status == "pending"
+    ).all()
+
+    return [
+        {
+            "id": item.id,
+            "user_id": item.user_id,
+            "task_id": item.task_id,
+            "status": item.status
+        }
+        for item in submissions
+    ]
+
+
+@app.post("/api/admin/submissions/{submission_id}/approve")
+def approve_submission(
+    submission_id: int,
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    try:
+        submission = db.query(
+            models.TaskSubmission
+        ).filter(
+            models.TaskSubmission.id == submission_id
+        ).with_for_update().first()
+
+        if not submission:
+            raise HTTPException(404, "Submission not found")
+
+        if submission.status != "pending":
+            raise HTTPException(
+                409,
+                "Submission already reviewed"
+            )
+
+        user = db.query(models.User).filter(
+            models.User.id == submission.user_id
+        ).with_for_update().first()
+
+        task = db.query(models.Task).filter(
+            models.Task.id == submission.task_id
+        ).first()
+
+        if not user or not task:
+            raise HTTPException(
+                404,
+                "User or task not found"
+            )
+
+        reward = task.reward
+
+        user.balance = (user.balance or 0) + reward
+        submission.status = "approved"
+
+        transaction = models.Transaction(
+            user_id=user.id,
+            amount=reward,
+            transaction_type="task_reward",
+            description=f"Reward for task #{task.id}"
+        )
+
+        db.add(transaction)
+        db.commit()
+
+        return {
+            "status": "success",
+            "message": "Task approved",
+            "reward": reward
+        }
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+@app.post("/api/admin/submissions/{submission_id}/reject")
+def reject_submission(
+    submission_id: int,
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    submission = db.query(
+        models.TaskSubmission
+    ).filter(
+        models.TaskSubmission.id == submission_id
+    ).with_for_update().first()
+
+    if not submission:
+        raise HTTPException(404, "Submission not found")
+
+    if submission.status != "pending":
+        raise HTTPException(
+            409,
+            "Submission already reviewed"
+        )
+
+    submission.status = "rejected"
+    db.commit()
+
+    return {
+        "status": "success",
+        "message": "Task rejected"
+    }
