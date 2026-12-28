@@ -1,4 +1,6 @@
-
+import os
+import hmac
+from schemas import TaskCreate, TaskUpdate
 from contextlib import asynccontextmanager
 import secrets
 
@@ -188,6 +190,106 @@ def get_tasks(db: Session = Depends(get_db)):
             "reward": task.reward,
             "task_type": task.task_type,
             "target_url": task.target_url
+        }
+        for task in tasks
+    ]
+
+def verify_admin_key(admin_key: str):
+    secret = os.getenv("ADMIN_KEY")
+
+    if not secret or len(secret) < 32:
+        raise HTTPException(
+            status_code=500,
+            detail="Admin security is not configured"
+        )
+
+    if not admin_key or not hmac.compare_digest(
+        admin_key,
+        secret
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access denied"
+        )
+
+
+@app.post("/api/admin/tasks")
+def create_task(
+    data: TaskCreate,
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    task = models.Task(
+        title=data.title,
+        description=data.description,
+        reward=data.reward,
+        task_type=data.task_type,
+        target_url=str(data.target_url) if data.target_url else None,
+        is_active=True
+    )
+
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    return {
+        "status": "success",
+        "message": "Task created",
+        "task_id": task.id
+    }
+
+
+@app.patch("/api/admin/tasks/{task_id}")
+def update_task(
+    task_id: int,
+    data: TaskUpdate,
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    task = db.query(models.Task).filter(
+        models.Task.id == task_id
+    ).first()
+
+    if not task:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found"
+        )
+
+    updates = data.dict(exclude_unset=True)
+
+    for key, value in updates.items():
+        setattr(task, key, value)
+
+    db.commit()
+    db.refresh(task)
+
+    return {
+        "status": "success",
+        "message": "Task updated",
+        "task_id": task.id
+    }
+
+
+@app.get("/api/admin/tasks")
+def admin_tasks(
+    admin_key: str = Header(None, alias="X-Admin-Key"),
+    db: Session = Depends(get_db)
+):
+    verify_admin_key(admin_key)
+
+    tasks = db.query(models.Task).all()
+
+    return [
+        {
+            "id": task.id,
+            "title": task.title,
+            "reward": task.reward,
+            "is_active": task.is_active
         }
         for task in tasks
     ]
