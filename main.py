@@ -1,22 +1,4 @@
-from schemas import TaskSubmissionCreateimport os
-import hmac
-from schemas import TaskCreate, TaskUpdate
 from contextlib import asynccontextmanager
-import secrets
-
-from fastapi import FastAPI, Depends, HTTPException, Header
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from sqlalchemy.orm import Session
-
-from database import Base, engine, get_db
-import models
-
-from auth import verify_telegram_init_data
-from security import create_access_token, verify_access_token
-
-
-@asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     yield
