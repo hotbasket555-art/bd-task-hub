@@ -1,4 +1,40 @@
+
+import os
+import hmac
+import secrets
+
 from contextlib import asynccontextmanager
+
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Header
+)
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from database import Base, engine, get_db
+import models
+
+from auth import verify_telegram_init_data
+from security import (
+    create_access_token,
+    verify_access_token
+)
+from schemas import (
+    TaskCreate,
+    TaskUpdate,
+    TaskSubmissionCreate
+)
+
+
+# --------------------------------
+# DATABASE STARTUP
+# --------------------------------
+
+@asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     yield
@@ -6,9 +42,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BD Task Hub API",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan
 )
+
+
+# --------------------------------
+# CORS
+# --------------------------------
 
 app.add_middleware(
     CORSMiddleware,
@@ -19,9 +60,17 @@ app.add_middleware(
 )
 
 
+# --------------------------------
+# REQUEST SCHEMAS
+# --------------------------------
+
 class TelegramLogin(BaseModel):
     init_data: str
 
+
+# --------------------------------
+# AUTHENTICATION
+# --------------------------------
 
 def get_current_user(
     authorization: str = Header(None),
@@ -34,7 +83,14 @@ def get_current_user(
         )
 
     token = authorization[7:]
-    user_id = verify_access_token(token)
+
+    try:
+        user_id = verify_access_token(token)
+    except ValueError:
+        raise HTTPException(
+            status_code=500,
+            detail="Authentication configuration missing"
+        )
 
     if not user_id:
         raise HTTPException(
@@ -54,6 +110,29 @@ def get_current_user(
 
     return user
 
+
+def verify_admin_key(admin_key: str):
+    secret = os.getenv("ADMIN_KEY")
+
+    if not secret or len(secret) < 32:
+        raise HTTPException(
+            status_code=500,
+            detail="Admin security is not configured"
+        )
+
+    if not admin_key or not hmac.compare_digest(
+        admin_key,
+        secret
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access denied"
+        )
+
+
+# --------------------------------
+# HOME AND HEALTH
+# --------------------------------
 
 @app.get("/")
 def home():
@@ -78,6 +157,10 @@ def app_info():
     }
 
 
+# --------------------------------
+# TELEGRAM LOGIN
+# --------------------------------
+
 @app.post("/api/auth/telegram")
 def telegram_login(
     data: TelegramLogin,
@@ -90,7 +173,7 @@ def telegram_login(
     except ValueError:
         raise HTTPException(
             status_code=500,
-            detail="Authentication configuration missing"
+            detail="Telegram bot configuration missing"
         )
 
     if not telegram_user:
@@ -120,9 +203,16 @@ def telegram_login(
             referral_code=secrets.token_urlsafe(8)
         )
 
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        try:
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        except Exception:
+            db.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail="Could not create user"
+            )
 
     token = create_access_token(user.id)
 
@@ -141,6 +231,10 @@ def telegram_login(
     }
 
 
+# --------------------------------
+# USER PROFILE
+# --------------------------------
+
 @app.get("/api/me")
 def my_profile(
     user: models.User = Depends(get_current_user)
@@ -158,10 +252,18 @@ def my_profile(
     }
 
 
+# --------------------------------
+# PUBLIC TASK LIST
+# --------------------------------
+
 @app.get("/api/tasks")
-def get_tasks(db: Session = Depends(get_db)):
+def get_tasks(
+    db: Session = Depends(get_db)
+):
     tasks = db.query(models.Task).filter(
         models.Task.is_active.is_(True)
+    ).order_by(
+        models.Task.id.desc()
     ).all()
 
     return [
@@ -176,24 +278,33 @@ def get_tasks(db: Session = Depends(get_db)):
         for task in tasks
     ]
 
-def verify_admin_key(admin_key: str):
-    secret = os.getenv("ADMIN_KEY")
 
-    if not secret or len(secret) < 32:
-        raise HTTPException(
-            status_code=500,
-            detail="Admin security is not configured"
-        )
+@app.get("/api/task/{task_id}")
+def get_task(
+    task_id: int,
+    db: Session = Depends(get_db)
+):
+    task = db.query(models.Task).filter(
+        models.Task.id == task_id,
+        models.Task.is_active.is_(True)
+    ).first()
 
-    if not admin_key or not hmac.compare_digest(
-        admin_key,
-        secret
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Admin access denied"
-        )
+    if not task:
+        raise HTTPException(404, "Task not found")
 
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "reward": task.reward,
+        "task_type": task.task_type,
+        "target_url": task.target_url
+    }
+
+
+# --------------------------------
+# ADMIN: CREATE TASK
+# --------------------------------
 
 @app.post("/api/admin/tasks")
 def create_task(
@@ -212,9 +323,13 @@ def create_task(
         is_active=True
     )
 
-    db.add(task)
-    db.commit()
-    db.refresh(task)
+    try:
+        db.add(task)
+        db.commit()
+        db.refresh(task)
+    except Exception:
+        db.rollback()
+        raise HTTPException(500, "Could not create task")
 
     return {
         "status": "success",
@@ -222,6 +337,10 @@ def create_task(
         "task_id": task.id
     }
 
+
+# --------------------------------
+# ADMIN: UPDATE TASK
+# --------------------------------
 
 @app.patch("/api/admin/tasks/{task_id}")
 def update_task(
@@ -237,18 +356,19 @@ def update_task(
     ).first()
 
     if not task:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found"
-        )
+        raise HTTPException(404, "Task not found")
 
-    updates = data.dict(exclude_unset=True)
+    updates = data.model_dump(exclude_unset=True)
 
     for key, value in updates.items():
         setattr(task, key, value)
 
-    db.commit()
-    db.refresh(task)
+    try:
+        db.commit()
+        db.refresh(task)
+    except Exception:
+        db.rollback()
+        raise HTTPException(500, "Could not update task")
 
     return {
         "status": "success",
@@ -257,6 +377,10 @@ def update_task(
     }
 
 
+# --------------------------------
+# ADMIN: VIEW ALL TASKS
+# --------------------------------
+
 @app.get("/api/admin/tasks")
 def admin_tasks(
     admin_key: str = Header(None, alias="X-Admin-Key"),
@@ -264,7 +388,9 @@ def admin_tasks(
 ):
     verify_admin_key(admin_key)
 
-    tasks = db.query(models.Task).all()
+    tasks = db.query(models.Task).order_by(
+        models.Task.id.desc()
+    ).all()
 
     return [
         {
@@ -275,6 +401,11 @@ def admin_tasks(
         }
         for task in tasks
     ]
+
+
+# --------------------------------
+# USER: SUBMIT TASK
+# --------------------------------
 
 @app.post("/api/tasks/submit")
 def submit_task(
@@ -293,7 +424,9 @@ def submit_task(
     existing = db.query(models.TaskSubmission).filter(
         models.TaskSubmission.user_id == user.id,
         models.TaskSubmission.task_id == task.id,
-        models.TaskSubmission.status.in_(["pending", "approved"])
+        models.TaskSubmission.status.in_(
+            ["pending", "approved"]
+        )
     ).first()
 
     if existing:
@@ -308,9 +441,13 @@ def submit_task(
         status="pending"
     )
 
-    db.add(submission)
-    db.commit()
-    db.refresh(submission)
+    try:
+        db.add(submission)
+        db.commit()
+        db.refresh(submission)
+    except Exception:
+        db.rollback()
+        raise HTTPException(500, "Could not submit task")
 
     return {
         "status": "success",
@@ -318,6 +455,10 @@ def submit_task(
         "submission_id": submission.id
     }
 
+
+# --------------------------------
+# ADMIN: VIEW PENDING SUBMISSIONS
+# --------------------------------
 
 @app.get("/api/admin/submissions")
 def get_submissions(
@@ -330,6 +471,8 @@ def get_submissions(
         models.TaskSubmission
     ).filter(
         models.TaskSubmission.status == "pending"
+    ).order_by(
+        models.TaskSubmission.id.asc()
     ).all()
 
     return [
@@ -342,6 +485,10 @@ def get_submissions(
         for item in submissions
     ]
 
+
+# --------------------------------
+# ADMIN: APPROVE SUBMISSION
+# --------------------------------
 
 @app.post("/api/admin/submissions/{submission_id}/approve")
 def approve_submission(
@@ -402,10 +549,20 @@ def approve_submission(
             "reward": reward
         }
 
-    except Exception:
+    except HTTPException:
         db.rollback()
         raise
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            500,
+            "Could not approve submission"
+        )
 
+
+# --------------------------------
+# ADMIN: REJECT SUBMISSION
+# --------------------------------
 
 @app.post("/api/admin/submissions/{submission_id}/reject")
 def reject_submission(
@@ -415,28 +572,44 @@ def reject_submission(
 ):
     verify_admin_key(admin_key)
 
-    submission = db.query(
-        models.TaskSubmission
-    ).filter(
-        models.TaskSubmission.id == submission_id
-    ).with_for_update().first()
+    try:
+        submission = db.query(
+            models.TaskSubmission
+        ).filter(
+            models.TaskSubmission.id == submission_id
+        ).with_for_update().first()
 
-    if not submission:
-        raise HTTPException(404, "Submission not found")
+        if not submission:
+            raise HTTPException(404, "Submission not found")
 
-    if submission.status != "pending":
+        if submission.status != "pending":
+            raise HTTPException(
+                409,
+                "Submission already reviewed"
+            )
+
+        submission.status = "rejected"
+        db.commit()
+
+        return {
+            "status": "success",
+            "message": "Task rejected"
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
         raise HTTPException(
-            409,
-            "Submission already reviewed"
+            500,
+            "Could not reject submission"
         )
 
-    submission.status = "rejected"
-    db.commit()
 
-    return {
-        "status": "success",
-        "message": "Task rejected"
-    }
+# --------------------------------
+# USER: TRANSACTION HISTORY
+# --------------------------------
 
 @app.get("/api/transactions")
 def get_my_transactions(
