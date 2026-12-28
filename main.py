@@ -455,3 +455,35 @@ def reject_submission(
         "status": "success",
         "message": "Task rejected"
     }
+
+@app.get("/api/transactions")
+def get_my_transactions(
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    transactions = db.query(
+        models.Transaction
+    ).filter(
+        models.Transaction.user_id == user.id
+    ).order_by(
+        models.Transaction.id.desc()
+    ).limit(100).all()
+
+    return {
+        "status": "success",
+        "balance": user.balance,
+        "total_transactions": len(transactions),
+        "transactions": [
+            {
+                "id": item.id,
+                "amount": item.amount,
+                "type": item.transaction_type,
+                "description": item.description,
+                "created_at": (
+                    item.created_at.isoformat()
+                    if item.created_at else None
+                )
+            }
+            for item in transactions
+        ]
+    }
