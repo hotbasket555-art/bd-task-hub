@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BD Task Hub</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f2;color:#17251f;font-family:Arial,sans-serif}
+.app{max-width:480px;margin:auto;padding:20px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.logo{background:#123d2c;color:white;padding:14px;border-radius:13px;font-weight:bold}
+h1{font-size:23px}
+.card{background:#123d2c;color:white;padding:24px;border-radius:20px;margin:18px 0}
+.balance{font-size:35px;font-weight:bold;margin:12px 0}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat,.task{background:white;padding:17px;border-radius:15px;margin-bottom:12px}
+.stat strong{font-size:22px;display:block;margin-top:8px}
+h2{font-size:18px;margin-top:28px}
+.task{display:flex;justify-content:space-between;align-items:center}
+.tag{background:#fff1ce;color:#84651d;padding:7px 10px;border-radius:20px;font-size:12px}
+.note{font-size:12px;color:#718078;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<div class="logo">BD</div>
+<h1>BD Task Hub</h1>
+</header>
+
+<p>স্বাগতম, আপনার ড্যাশবোর্ডে</p>
+
+<div class="card">
+<div>মোট ব্যালেন্স</div>
+<div class="balance">৳ ০.০০</div>
+<small>আপনার বর্তমান রিওয়ার্ড</small>
+</div>
+
+<h2>আপনার পরিসংখ্যান</h2>
+<div class="stats">
+<div class="stat">সম্পন্ন কাজ<strong>০</strong></div>
+<div class="stat">মোট রেফারেল<strong>০</strong></div>
+</div>
+
+<h2>কাজের তালিকা</h2>
+<div class="task">
+<span>▶ ভিডিও বিজ্ঞাপন দেখুন</span>
+<span class="tag">আসছে</span>
+</div>
+<div class="task">
+<span>👥 বন্ধু আমন্ত্রণ করুন</span>
+<span class="tag">আসছে</span>
+</div>
+<div class="task">
+<span>৳ টাকা উত্তোলন</span>
+<span class="tag">আসছে</span>
+</div>
+
+<h2>রেফারেল পুরস্কার</h2>
+<div class="stat">
+প্রতি সফল নতুন রেজিস্ট্রেশনে ৳২৫
+</div>
+
+<p class="note">
+এটি প্রাথমিক ডিজাইন ডেমো। প্রকৃত ব্যালেন্স, বিজ্ঞাপন, রেফারেল ও উত্তোলনের জন্য Backend সংযোগ প্রয়োজন।
+</p>
+</div>
+</body>
+</html>
