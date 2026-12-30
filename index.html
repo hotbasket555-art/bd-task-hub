@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -46,8 +45,20 @@ h2{font-size:19px;margin-top:25px}
 .nav button.active{color:#123d2c;font-weight:bold;background:#e5eee7}
 .action{
  background:#123d2c;color:white;border:0;border-radius:10px;
- padding:12px 16px;font-size:14px;margin-top:12px
+ padding:12px 16px;font-size:14px;margin-top:12px;width:100%
 }
+.action:disabled{opacity:.5}
+.input{
+ width:100%;padding:13px;border:1px solid #d5ded7;
+ border-radius:10px;font-size:15px;margin:8px 0 15px;
+ background:white;color:#17251f
+}
+label{font-size:13px;font-weight:bold}
+.history-item{background:white;padding:14px;border-radius:12px;margin:10px 0;font-size:13px;line-height:1.8}
+.history-row{display:flex;justify-content:space-between;gap:8px}
+.pending{color:#9a7012}
+.approved{color:#168044}
+.rejected{color:#b52d2d}
 .footer{text-align:center;margin:30px 0;color:#718078;font-size:12px}
 </style>
 </head>
@@ -68,23 +79,18 @@ h2{font-size:19px;margin-top:25px}
 <!-- HOME -->
 <div id="home" class="page active">
  <p class="welcome">স্বাগতম, <strong id="username">বন্ধু</strong>!</p>
-
  <div class="card">
   <div>মোট ব্যালেন্স</div>
   <div class="balance" id="balance">৳ ০.০০</div>
   <small>আপনার বর্তমান রিওয়ার্ড</small>
  </div>
-
  <h2>আপনার পরিসংখ্যান</h2>
  <div class="stats">
   <div class="stat">সম্পন্ন কাজ<strong id="completed">০</strong></div>
   <div class="stat">মোট রেফারেল<strong id="referrals">০</strong></div>
  </div>
-
  <h2>BD Task Hub</h2>
- <div class="stat">
-  আপনার আয় ও কাজের হিসাব দেখতে নিচের মেনু ব্যবহার করুন।
- </div>
+ <div class="stat">আপনার আয় ও কাজের হিসাব দেখতে নিচের মেনু ব্যবহার করুন।</div>
 </div>
 
 <!-- TASKS -->
@@ -103,7 +109,7 @@ h2{font-size:19px;margin-top:25px}
  <div class="card">
   <h2 style="margin-top:0">বিজ্ঞাপন দেখে আয়</h2>
   <p>বিজ্ঞাপন দেখার মাধ্যমে রিওয়ার্ড পাওয়ার ব্যবস্থা এখানে থাকবে।</p>
-  <p class="note">বিজ্ঞাপন ও Reward Postback এখনো পরীক্ষা করা হয়নি। তাই এই সুবিধা আপাতত চালু নয়।</p>
+  <p class="note">বিজ্ঞাপন ও Reward Postback পরীক্ষা না হওয়া পর্যন্ত এই সুবিধা চালু নয়।</p>
  </div>
 </div>
 
@@ -120,40 +126,60 @@ h2{font-size:19px;margin-top:25px}
 <!-- WALLET -->
 <div id="wallet" class="page">
  <h2>👛 আমার Wallet</h2>
+
  <div class="card">
   <div>বর্তমান ব্যালেন্স</div>
   <div class="balance" id="walletBalance">৳ ০.০০</div>
  </div>
- <div class="stat">
-  <strong>লেনদেনের ইতিহাস</strong>
-  <p class="note">লেনদেনের তালিকা পরবর্তী ধাপে যুক্ত হবে।</p>
+
+ <div id="withdrawInfo" class="status">
+  উত্তোলনের তথ্য লোড হচ্ছে...
  </div>
+
  <div class="stat">
-  <strong>টাকা উত্তোলন</strong>
-  <p class="note">উত্তোলন ব্যবস্থা এখনো চালু হয়নি।</p>
+  <h3>💸 টাকা উত্তোলন</h3>
+  <p class="note">প্রথম উত্তোলনের সর্বনিম্ন পরিমাণ ৳১,০২০। পরবর্তী উত্তোলনের সর্বনিম্ন পরিমাণ আগের সফল উত্তোলনের ১.৫ গুণ।</p>
+
+  <form id="withdrawForm">
+   <label for="withdrawAmount">কত টাকা তুলতে চান?</label>
+   <input class="input" id="withdrawAmount" type="number"
+    min="1" step="0.01" placeholder="টাকার পরিমাণ লিখুন" required>
+
+   <label for="paymentMethod">পেমেন্ট মাধ্যম</label>
+   <select class="input" id="paymentMethod" required>
+    <option value="">মাধ্যম নির্বাচন করুন</option>
+    <option value="bkash">বিকাশ (bKash)</option>
+    <option value="nagad">নগদ (Nagad)</option>
+    <option value="rocket">রকেট (Rocket)</option>
+   </select>
+
+   <label for="accountNumber">আপনার অ্যাকাউন্ট নম্বর</label>
+   <input class="input" id="accountNumber" type="text"
+    maxlength="40" placeholder="মোবাইল/অ্যাকাউন্ট নম্বর" required>
+
+   <button class="action" id="withdrawButton" type="submit">
+    Withdraw Request পাঠান
+   </button>
+  </form>
+
+  <p class="note">আপনার Request Admin যাচাই করবেন। Request Pending থাকা অবস্থায় একই সময়ে আরেকটি Request করা যাবে না। কোনো গোপন ফি নেই।</p>
+ </div>
+
+ <h3>📜 উত্তোলনের ইতিহাস</h3>
+ <div id="withdrawHistory">
+  <p class="note">ইতিহাস লোড হচ্ছে...</p>
  </div>
 </div>
 
 <div class="footer">© 2026 BD Task Hub</div>
 </div>
 
-<!-- BOTTOM NAVIGATION -->
 <nav class="nav">
- <button class="active" onclick="openPage('home',this)">
-  <span>🏠</span>হোম
- </button>
- <button onclick="openPage('tasks',this)">
-  <span>📋</span>টাস্ক
- </button>
- <button onclick="openPage('earn',this)">
-  <span>💰</span>আয়
- </button>
- <button onclick="openPage('referral',this)">
-  <span>🎁</span>রেফারেল
- </button>
- <button onclick="openPage('wallet',this)">
-  <span>👛</span>ওয়ালেট
- </button>
+ <button class="active" onclick="openPage('home',this)"><span>🏠</span>হোম</button>
+ <button onclick="openPage('tasks',this)"><span>📋</span>টাস্ক</button>
+ <button onclick="openPage('earn',this)"><span>💰</span>আয়</button>
+ <button onclick="openPage('referral',this)"><span>🎁</span>রেফারেল</button>
+ <button onclick="openPage('wallet',this)"><span>👛</span>ওয়ালেট</button>
 </nav>
 
 <script>
@@ -162,21 +188,23 @@ const tg = window.Telegram.WebApp;
 
 let accessToken = "";
 let referralUrl = "";
+let walletLoaded = false;
+let hasPendingWithdrawal = false;
 
 tg.ready();
 tg.expand();
 
 function openPage(page, button){
- document.querySelectorAll(".page").forEach(p=>{
-  p.classList.remove("active");
- });
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
  document.getElementById(page).classList.add("active");
 
- document.querySelectorAll(".nav button").forEach(b=>{
-  b.classList.remove("active");
- });
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));
  button.classList.add("active");
  window.scrollTo(0,0);
+
+ if(page==="wallet" && accessToken){
+  loadWallet();
+ }
 }
 
 function showStatus(message,error=false){
@@ -189,10 +217,25 @@ function bn(value){
  return Number(value||0).toLocaleString("bn-BD");
 }
 
+function money(value){
+ return "৳ "+bn(value);
+}
+
+function authHeaders(){
+ return {"Authorization":"Bearer "+accessToken};
+}
+
+async function apiGet(path){
+ const response=await fetch(API+path,{headers:authHeaders()});
+ const data=await response.json();
+ if(!response.ok) throw new Error(data.detail||"তথ্য পাওয়া যায়নি");
+ return data;
+}
+
 function updateProfile(profile){
- const balance=bn(profile.balance);
- document.getElementById("balance").textContent="৳ "+balance;
- document.getElementById("walletBalance").textContent="৳ "+balance;
+ const balance=money(profile.balance);
+ document.getElementById("balance").textContent=balance;
+ document.getElementById("walletBalance").textContent=balance;
  document.getElementById("completed").textContent=bn(profile.completed_tasks);
  document.getElementById("referrals").textContent=bn(profile.referral_count);
 
@@ -229,16 +272,7 @@ async function connectAccount(){
 
   accessToken=loginData.access_token;
 
-  const response=await fetch(API+"/api/me",{
-   headers:{"Authorization":"Bearer "+accessToken}
-  });
-
-  const data=await response.json();
-
-  if(!response.ok){
-   throw new Error(data.detail||"প্রোফাইল পাওয়া যায়নি");
-  }
-
+  const data=await apiGet("/api/me");
   updateProfile(data.user||data);
   showStatus("অ্যাকাউন্ট সফলভাবে সংযুক্ত হয়েছে।");
 
@@ -247,6 +281,160 @@ async function connectAccount(){
   showStatus("সংযোগে সমস্যা: "+error.message,true);
  }
 }
+
+function getArray(data){
+ if(Array.isArray(data)) return data;
+ if(Array.isArray(data.withdrawals)) return data.withdrawals;
+ if(Array.isArray(data.items)) return data.items;
+ return [];
+}
+
+async function loadWallet(){
+ try{
+  const info=await apiGet("/api/withdrawals/info");
+
+  const balance=info.balance ?? 0;
+  const minimum=info.next_minimum ?? info.minimum_withdrawal ?? 1020;
+
+  document.getElementById("walletBalance").textContent=money(balance);
+  document.getElementById("balance").textContent=money(balance);
+
+  hasPendingWithdrawal=Boolean(
+   info.pending ?? info.has_pending ?? info.pending_withdrawal
+  );
+
+  document.getElementById("withdrawInfo").textContent=
+   "বর্তমান ব্যালেন্স: "+money(balance)+
+   " | সর্বনিম্ন উত্তোলন: "+money(minimum)+
+   (hasPendingWithdrawal?" | আপনার একটি Request Pending আছে।":"");
+
+  const amountInput=document.getElementById("withdrawAmount");
+  amountInput.min=minimum;
+  amountInput.placeholder="সর্বনিম্ন "+bn(minimum)+" টাকা";
+
+  const button=document.getElementById("withdrawButton");
+  button.disabled=hasPendingWithdrawal;
+  button.textContent=hasPendingWithdrawal?
+   "আগের Request Pending আছে":"Withdraw Request পাঠান";
+
+  await loadWithdrawalHistory();
+  walletLoaded=true;
+
+ }catch(error){
+  console.error(error);
+  document.getElementById("withdrawInfo").textContent=
+   "Withdrawal তথ্য লোড হয়নি: "+error.message;
+ }
+}
+
+function statusLabel(status){
+ const s=String(status||"pending").toLowerCase();
+ if(s==="approved") return '<span class="approved">Approved / অনুমোদিত</span>';
+ if(s==="rejected") return '<span class="rejected">Rejected / বাতিল</span>';
+ return '<span class="pending">Pending / অপেক্ষমাণ</span>';
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+ });
+}
+
+async function loadWithdrawalHistory(){
+ const container=document.getElementById("withdrawHistory");
+ try{
+  const data=await apiGet("/api/withdrawals");
+  const rows=getArray(data);
+
+  if(!rows.length){
+   container.innerHTML='<div class="stat note">এখনো কোনো উত্তোলনের Request নেই।</div>';
+   return;
+  }
+
+  container.innerHTML=rows.map(item=>{
+   const method={
+    bkash:"বিকাশ",nagad:"নগদ",rocket:"রকেট"
+   }[String(item.payment_method||"").toLowerCase()]||escapeHTML(item.payment_method);
+
+   return `
+    <div class="history-item">
+     <div class="history-row">
+      <strong>${money(item.amount)}</strong>
+      ${statusLabel(item.status)}
+     </div>
+     <div>মাধ্যম: ${method}</div>
+     <div>অ্যাকাউন্ট: ${escapeHTML(item.account_number)}</div>
+     <div class="note">তারিখ: ${escapeHTML(item.created_at||"—")}</div>
+    </div>`;
+  }).join("");
+
+ }catch(error){
+  console.error(error);
+  container.innerHTML='<div class="status error">উত্তোলনের ইতিহাস লোড করা যায়নি।</div>';
+ }
+}
+
+document.getElementById("withdrawForm").addEventListener("submit",async function(event){
+ event.preventDefault();
+
+ if(!accessToken){
+  tg.showAlert("প্রথমে Telegram অ্যাকাউন্ট সংযুক্ত করুন।");
+  return;
+ }
+
+ if(hasPendingWithdrawal){
+  tg.showAlert("আপনার আগের Request এখনো Pending আছে।");
+  return;
+ }
+
+ const amount=Number(document.getElementById("withdrawAmount").value);
+ const payment_method=document.getElementById("paymentMethod").value;
+ const account_number=document.getElementById("accountNumber").value.trim();
+
+ if(!Number.isFinite(amount)||amount<=0){
+  tg.showAlert("সঠিক টাকার পরিমাণ লিখুন।");
+  return;
+ }
+ if(!payment_method||!account_number){
+  tg.showAlert("সব তথ্য পূরণ করুন।");
+  return;
+ }
+
+ const button=document.getElementById("withdrawButton");
+ button.disabled=true;
+ button.textContent="Request পাঠানো হচ্ছে...";
+
+ try{
+  const response=await fetch(API+"/api/withdrawals",{
+   method:"POST",
+   headers:{
+    "Content-Type":"application/json",
+    ...authHeaders()
+   },
+   body:JSON.stringify({
+    amount:amount,
+    payment_method:payment_method,
+    account_number:account_number
+   })
+  });
+
+  const result=await response.json();
+
+  if(!response.ok){
+   throw new Error(result.detail||"Request গ্রহণ করা যায়নি");
+  }
+
+  tg.showAlert("আপনার Withdrawal Request সফলভাবে জমা হয়েছে।");
+  document.getElementById("withdrawForm").reset();
+  await loadWallet();
+
+ }catch(error){
+  console.error(error);
+  tg.showAlert("সমস্যা: "+error.message);
+  button.disabled=false;
+  button.textContent="Withdraw Request পাঠান";
+ }
+});
 
 async function copyReferral(){
  if(!referralUrl){
