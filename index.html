@@ -10,27 +10,45 @@
 
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f1f5f0;color:#17251f;font-family:Arial,sans-serif}
+body{margin:0;background:#f1f5f0;color:#17251f;font-family:Arial,sans-serif;padding-bottom:85px}
 .app{max-width:480px;margin:auto;padding:20px}
-header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
 .logo{background:#123d2c;color:white;padding:14px;border-radius:14px;font-weight:bold;font-size:22px}
 h1{font-size:23px;margin:0}
+h2{font-size:19px;margin-top:25px}
 .welcome{color:#65736b}
 .card{background:#123d2c;color:white;padding:24px;border-radius:20px;margin:18px 0}
 .balance{font-size:35px;font-weight:bold;margin:12px 0}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .stat,.task{background:white;padding:17px;border-radius:15px;margin-bottom:12px}
 .stat strong{font-size:22px;display:block;margin-top:8px}
-h2{font-size:18px;margin-top:28px}
 .task{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tag{background:#fff1ce;color:#84651d;padding:7px 10px;border-radius:20px;font-size:12px}
 .referral{background:#e5eee7;padding:18px;border-radius:15px;line-height:1.7}
-.note{font-size:12px;color:#718078;line-height:1.6}
-.footer{text-align:center;margin:30px 0;color:#718078;font-size:12px}
-button{background:#123d2c;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:14px;margin-top:12px}
-.status{padding:12px;background:#e5eee7;border-radius:10px;font-size:13px;line-height:1.6}
+.status{padding:12px;background:#e5eee7;border-radius:10px;font-size:13px;line-height:1.6;margin:12px 0}
 .error{background:#ffe8e8;color:#9b2525}
-.hidden{display:none}
+.note{font-size:12px;color:#718078;line-height:1.6}
+.page{display:none}
+.page.active{display:block}
+.nav{
+ position:fixed;bottom:0;left:50%;transform:translateX(-50%);
+ width:100%;max-width:480px;background:white;
+ display:grid;grid-template-columns:repeat(5,1fr);
+ padding:10px 4px calc(10px + env(safe-area-inset-bottom));
+ box-shadow:0 -3px 15px #00000012;z-index:10
+}
+.nav button{
+ background:none;color:#68766e;border:0;padding:7px 2px;
+ font-size:11px;display:flex;flex-direction:column;
+ align-items:center;gap:5px;margin:0;border-radius:8px
+}
+.nav button span{font-size:20px}
+.nav button.active{color:#123d2c;font-weight:bold;background:#e5eee7}
+.action{
+ background:#123d2c;color:white;border:0;border-radius:10px;
+ padding:12px 16px;font-size:14px;margin-top:12px
+}
+.footer{text-align:center;margin:30px 0;color:#718078;font-size:12px}
 </style>
 </head>
 
@@ -45,179 +63,200 @@ button{background:#123d2c;color:white;border:0;border-radius:10px;padding:12px 1
  </div>
 </header>
 
-<p class="welcome">
- স্বাগতম, <strong id="username">বন্ধু</strong>!
-</p>
-
 <div id="status" class="status">অ্যাকাউন্ট সংযুক্ত হচ্ছে...</div>
 
-<div class="card">
- <div>মোট ব্যালেন্স</div>
- <div class="balance" id="balance">৳ ০.০০</div>
- <small>আপনার বর্তমান রিওয়ার্ড</small>
-</div>
+<!-- HOME -->
+<div id="home" class="page active">
+ <p class="welcome">স্বাগতম, <strong id="username">বন্ধু</strong>!</p>
 
-<h2>আপনার পরিসংখ্যান</h2>
-<div class="stats">
+ <div class="card">
+  <div>মোট ব্যালেন্স</div>
+  <div class="balance" id="balance">৳ ০.০০</div>
+  <small>আপনার বর্তমান রিওয়ার্ড</small>
+ </div>
+
+ <h2>আপনার পরিসংখ্যান</h2>
+ <div class="stats">
+  <div class="stat">সম্পন্ন কাজ<strong id="completed">০</strong></div>
+  <div class="stat">মোট রেফারেল<strong id="referrals">০</strong></div>
+ </div>
+
+ <h2>BD Task Hub</h2>
  <div class="stat">
-  সম্পন্ন কাজ
-  <strong id="completed">০</strong>
+  আপনার আয় ও কাজের হিসাব দেখতে নিচের মেনু ব্যবহার করুন।
+ </div>
+</div>
+
+<!-- TASKS -->
+<div id="tasks" class="page">
+ <h2>📋 কাজের তালিকা</h2>
+ <div class="stat">
+  এখানে উপলব্ধ টাস্কগুলো দেখানো হবে।
+  <p class="note">টাস্কের তালিকা ও সাবমিশন ব্যবস্থা পরবর্তী ধাপে যুক্ত হবে।</p>
+ </div>
+ <div id="taskList"></div>
+</div>
+
+<!-- EARN -->
+<div id="earn" class="page">
+ <h2>💰 আয় করুন</h2>
+ <div class="card">
+  <h2 style="margin-top:0">বিজ্ঞাপন দেখে আয়</h2>
+  <p>বিজ্ঞাপন দেখার মাধ্যমে রিওয়ার্ড পাওয়ার ব্যবস্থা এখানে থাকবে।</p>
+  <p class="note">বিজ্ঞাপন ও Reward Postback এখনো পরীক্ষা করা হয়নি। তাই এই সুবিধা আপাতত চালু নয়।</p>
+ </div>
+</div>
+
+<!-- REFERRAL -->
+<div id="referral" class="page">
+ <h2>🎁 রেফারেল পুরস্কার</h2>
+ <div class="referral">
+  প্রতি সফল নতুন রেজিস্ট্রেশনে রেফারকারী পাবেন ৳২৫।
+  <p id="referralText">আপনার রেফারেল তথ্য লোড হচ্ছে...</p>
+  <button class="action" onclick="copyReferral()">লিংক কপি করুন</button>
+ </div>
+</div>
+
+<!-- WALLET -->
+<div id="wallet" class="page">
+ <h2>👛 আমার Wallet</h2>
+ <div class="card">
+  <div>বর্তমান ব্যালেন্স</div>
+  <div class="balance" id="walletBalance">৳ ০.০০</div>
  </div>
  <div class="stat">
-  মোট রেফারেল
-  <strong id="referrals">০</strong>
+  <strong>লেনদেনের ইতিহাস</strong>
+  <p class="note">লেনদেনের তালিকা পরবর্তী ধাপে যুক্ত হবে।</p>
+ </div>
+ <div class="stat">
+  <strong>টাকা উত্তোলন</strong>
+  <p class="note">উত্তোলন ব্যবস্থা এখনো চালু হয়নি।</p>
  </div>
 </div>
-
-<h2>কাজের তালিকা</h2>
-<div class="task">
- <span>▶ YouTube ভিডিও টাস্ক</span>
- <span class="tag">শীঘ্রই</span>
-</div>
-<div class="task">
- <span>👥 Telegram Join Task</span>
- <span class="tag">শীঘ্রই</span>
-</div>
-<div class="task">
- <span>🎁 Daily Bonus</span>
- <span class="tag">শীঘ্রই</span>
-</div>
-<div class="task">
- <span>💳 টাকা উত্তোলন</span>
- <span class="tag">শীঘ্রই</span>
-</div>
-
-<h2>রেফারেল পুরস্কার</h2>
-<div class="referral">
- 🎁 প্রতি সফল নতুন রেজিস্ট্রেশনে ৳২৫ পুরস্কার।<br>
- নতুন ব্যবহারকারী সফলভাবে নিবন্ধিত হলে রেফারকারী এই বোনাস পাবেন।
- <div id="referralArea" class="hidden">
-  <p id="referralLink"></p>
-  <button onclick="copyReferral()">রেফারেল লিংক কপি করুন</button>
- </div>
-</div>
-
-<h2>অ্যাকাউন্ট তথ্য</h2>
-<div class="stat">
- <div>Telegram User ID</div>
- <strong id="userid" style="font-size:15px">সংযুক্ত হলে দেখা যাবে</strong>
-</div>
-
-<p class="note">
- আপনার অ্যাকাউন্টের তথ্য Backend ও Database থেকে লোড করা হয়।
- টাস্ক, বিজ্ঞাপন ও উত্তোলনের সুবিধা চালু হওয়ার পর এখানে দেখানো হবে।
-</p>
 
 <div class="footer">© 2026 BD Task Hub</div>
 </div>
+
+<!-- BOTTOM NAVIGATION -->
+<nav class="nav">
+ <button class="active" onclick="openPage('home',this)">
+  <span>🏠</span>হোম
+ </button>
+ <button onclick="openPage('tasks',this)">
+  <span>📋</span>টাস্ক
+ </button>
+ <button onclick="openPage('earn',this)">
+  <span>💰</span>আয়
+ </button>
+ <button onclick="openPage('referral',this)">
+  <span>🎁</span>রেফারেল
+ </button>
+ <button onclick="openPage('wallet',this)">
+  <span>👛</span>ওয়ালেট
+ </button>
+</nav>
 
 <script>
 const API = "https://bd-task-hub-api.onrender.com";
 const tg = window.Telegram.WebApp;
 
+let accessToken = "";
 let referralUrl = "";
 
 tg.ready();
 tg.expand();
 
-const telegramUser = tg.initDataUnsafe?.user;
+function openPage(page, button){
+ document.querySelectorAll(".page").forEach(p=>{
+  p.classList.remove("active");
+ });
+ document.getElementById(page).classList.add("active");
 
-function showStatus(message, isError=false){
- const box = document.getElementById("status");
- box.textContent = message;
- box.className = isError ? "status error" : "status";
+ document.querySelectorAll(".nav button").forEach(b=>{
+  b.classList.remove("active");
+ });
+ button.classList.add("active");
+ window.scrollTo(0,0);
 }
 
-function numberBn(value){
- return Number(value || 0).toLocaleString("bn-BD");
+function showStatus(message,error=false){
+ const el=document.getElementById("status");
+ el.textContent=message;
+ el.className=error?"status error":"status";
 }
 
-function showProfile(profile){
- document.getElementById("balance").textContent =
-  "৳ " + numberBn(profile.balance);
+function bn(value){
+ return Number(value||0).toLocaleString("bn-BD");
+}
 
- document.getElementById("completed").textContent =
-  numberBn(profile.completed_tasks);
-
- document.getElementById("referrals").textContent =
-  numberBn(profile.referral_count);
+function updateProfile(profile){
+ const balance=bn(profile.balance);
+ document.getElementById("balance").textContent="৳ "+balance;
+ document.getElementById("walletBalance").textContent="৳ "+balance;
+ document.getElementById("completed").textContent=bn(profile.completed_tasks);
+ document.getElementById("referrals").textContent=bn(profile.referral_count);
 
  if(profile.referral_code){
-  referralUrl =
-   "https://t.me/BDTaskHub2026Bot?start=ref_" +
+  referralUrl="https://t.me/BDTaskHub2026Bot?start=ref_"+
    encodeURIComponent(profile.referral_code);
-
-  document.getElementById("referralLink").textContent =
+  document.getElementById("referralText").textContent=
    "আপনার রেফারেল লিংক প্রস্তুত।";
-
-  document.getElementById("referralArea").classList.remove("hidden");
  }
 }
 
 async function connectAccount(){
  try{
-  if(!telegramUser || !tg.initData){
-   showStatus(
-    "অ্যাকাউন্ট সংযুক্ত হয়নি। Telegram-এর BD Task Hub Mini App থেকে খুলুন।",
-    true
-   );
+  const user=tg.initDataUnsafe?.user;
+
+  if(!user || !tg.initData){
+   showStatus("Telegram Mini App থেকে খুলুন।",true);
    return;
   }
 
-  document.getElementById("username").textContent =
-   telegramUser.first_name || "বন্ধু";
+  document.getElementById("username").textContent=user.first_name||"বন্ধু";
 
-  document.getElementById("userid").textContent =
-   telegramUser.id || "অজানা";
-
-  const loginResponse = await fetch(API + "/api/auth/telegram", {
+  const login=await fetch(API+"/api/auth/telegram",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({init_data:tg.initData})
   });
 
-  const loginData = await loginResponse.json();
+  const loginData=await login.json();
 
-  if(!loginResponse.ok || !loginData.access_token){
-   throw new Error(loginData.detail || "Telegram লগইন সফল হয়নি।");
+  if(!login.ok || !loginData.access_token){
+   throw new Error(loginData.detail||"লগইন সফল হয়নি");
   }
 
-  const token = loginData.access_token;
+  accessToken=loginData.access_token;
 
-  const profileResponse = await fetch(API + "/api/me", {
-   method:"GET",
-   headers:{
-    "Authorization":"Bearer " + token
-   }
+  const response=await fetch(API+"/api/me",{
+   headers:{"Authorization":"Bearer "+accessToken}
   });
 
-  const profileData = await profileResponse.json();
+  const data=await response.json();
 
-  if(!profileResponse.ok){
-   throw new Error(profileData.detail || "প্রোফাইল লোড হয়নি।");
+  if(!response.ok){
+   throw new Error(data.detail||"প্রোফাইল পাওয়া যায়নি");
   }
 
-  const profile = profileData.user || profileData;
-  showProfile(profile);
-
-  showStatus("আপনার অ্যাকাউন্ট সফলভাবে সংযুক্ত হয়েছে।");
+  updateProfile(data.user||data);
+  showStatus("অ্যাকাউন্ট সফলভাবে সংযুক্ত হয়েছে।");
 
  }catch(error){
   console.error(error);
-  showStatus(
-   "সংযোগে সমস্যা হয়েছে: " + error.message,
-   true
-  );
+  showStatus("সংযোগে সমস্যা: "+error.message,true);
  }
 }
 
 async function copyReferral(){
- if(!referralUrl) return;
-
+ if(!referralUrl){
+  tg.showAlert("রেফারেল লিংক এখনো পাওয়া যায়নি।");
+  return;
+ }
  try{
   await navigator.clipboard.writeText(referralUrl);
   tg.showAlert("রেফারেল লিংক কপি হয়েছে!");
- }catch(error){
+ }catch(e){
   tg.showAlert("লিংক কপি করা যায়নি।");
  }
 }
