@@ -68,7 +68,8 @@ def verify_telegram_init_data(init_data: str):
         if not user.get("id"):
             return None
 
-        return user
+        user["_start_param"] = parsed_data.get("start_param")
+return user
 
     except (ValueError, TypeError, json.JSONDecodeError):
         return None
