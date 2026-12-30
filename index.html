@@ -6,46 +6,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#123d2c">
 <title>BD Task Hub</title>
-
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#f1f5f0;color:#17251f;
- font-family:Arial,sans-serif
-}
+body{margin:0;background:#f1f5f0;color:#17251f;font-family:Arial,sans-serif}
 .app{max-width:480px;margin:auto;padding:20px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
-.logo{
- background:#123d2c;color:white;padding:14px;
- border-radius:14px;font-weight:bold;font-size:22px
-}
+.logo{background:#123d2c;color:white;padding:14px;border-radius:14px;font-weight:bold;font-size:22px}
 h1{font-size:23px;margin:0}
 .welcome{color:#65736b}
-.card{
- background:#123d2c;color:white;padding:24px;
- border-radius:20px;margin:18px 0
-}
+.card{background:#123d2c;color:white;padding:24px;border-radius:20px;margin:18px 0}
 .balance{font-size:35px;font-weight:bold;margin:12px 0}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.stat,.task{
- background:white;padding:17px;border-radius:15px;
- margin-bottom:12px
-}
+.stat,.task{background:white;padding:17px;border-radius:15px;margin-bottom:12px}
 .stat strong{font-size:22px;display:block;margin-top:8px}
 h2{font-size:18px;margin-top:28px}
 .task{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.tag{
- background:#fff1ce;color:#84651d;padding:7px 10px;
- border-radius:20px;font-size:12px;white-space:nowrap
-}
-.referral{
- background:#e5eee7;padding:18px;border-radius:15px;
- line-height:1.7
-}
+.tag{background:#fff1ce;color:#84651d;padding:7px 10px;border-radius:20px;font-size:12px}
+.referral{background:#e5eee7;padding:18px;border-radius:15px;line-height:1.7}
 .note{font-size:12px;color:#718078;line-height:1.6}
 .footer{text-align:center;margin:30px 0;color:#718078;font-size:12px}
+button{background:#123d2c;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:14px;margin-top:12px}
+.status{padding:12px;background:#e5eee7;border-radius:10px;font-size:13px;line-height:1.6}
+.error{background:#ffe8e8;color:#9b2525}
+.hidden{display:none}
 </style>
 </head>
 
@@ -64,9 +49,11 @@ h2{font-size:18px;margin-top:28px}
  স্বাগতম, <strong id="username">বন্ধু</strong>!
 </p>
 
+<div id="status" class="status">অ্যাকাউন্ট সংযুক্ত হচ্ছে...</div>
+
 <div class="card">
  <div>মোট ব্যালেন্স</div>
- <div class="balance">৳ ০.০০</div>
+ <div class="balance" id="balance">৳ ০.০০</div>
  <small>আপনার বর্তমান রিওয়ার্ড</small>
 </div>
 
@@ -74,31 +61,27 @@ h2{font-size:18px;margin-top:28px}
 <div class="stats">
  <div class="stat">
   সম্পন্ন কাজ
-  <strong>০</strong>
+  <strong id="completed">০</strong>
  </div>
  <div class="stat">
   মোট রেফারেল
-  <strong>০</strong>
+  <strong id="referrals">০</strong>
  </div>
 </div>
 
 <h2>কাজের তালিকা</h2>
-
 <div class="task">
  <span>▶ YouTube ভিডিও টাস্ক</span>
  <span class="tag">শীঘ্রই</span>
 </div>
-
 <div class="task">
  <span>👥 Telegram Join Task</span>
  <span class="tag">শীঘ্রই</span>
 </div>
-
 <div class="task">
  <span>🎁 Daily Bonus</span>
  <span class="tag">শীঘ্রই</span>
 </div>
-
 <div class="task">
  <span>💳 টাকা উত্তোলন</span>
  <span class="tag">শীঘ্রই</span>
@@ -107,8 +90,11 @@ h2{font-size:18px;margin-top:28px}
 <h2>রেফারেল পুরস্কার</h2>
 <div class="referral">
  🎁 প্রতি সফল নতুন রেজিস্ট্রেশনে ৳২৫ পুরস্কার।<br>
- নতুন ব্যবহারকারী সফলভাবে নিবন্ধিত হলে
- রেফারকারী এই বোনাস পাবেন।
+ নতুন ব্যবহারকারী সফলভাবে নিবন্ধিত হলে রেফারকারী এই বোনাস পাবেন।
+ <div id="referralArea" class="hidden">
+  <p id="referralLink"></p>
+  <button onclick="copyReferral()">রেফারেল লিংক কপি করুন</button>
+ </div>
 </div>
 
 <h2>অ্যাকাউন্ট তথ্য</h2>
@@ -118,33 +104,125 @@ h2{font-size:18px;margin-top:28px}
 </div>
 
 <p class="note">
- এটি BD Task Hub-এর প্রাথমিক Telegram-connected frontend।
- প্রকৃত ব্যালেন্স, টাস্ক যাচাই, বিজ্ঞাপন, রেফারেল ক্রেডিট
- এবং উত্তোলনের জন্য নিরাপদ Backend ও Database প্রয়োজন।
+ আপনার অ্যাকাউন্টের তথ্য Backend ও Database থেকে লোড করা হয়।
+ টাস্ক, বিজ্ঞাপন ও উত্তোলনের সুবিধা চালু হওয়ার পর এখানে দেখানো হবে।
 </p>
 
-<div class="footer">
- © 2026 BD Task Hub
-</div>
-
+<div class="footer">© 2026 BD Task Hub</div>
 </div>
 
 <script>
+const API = "https://bd-task-hub-api.onrender.com";
 const tg = window.Telegram.WebApp;
+
+let referralUrl = "";
 
 tg.ready();
 tg.expand();
 
-const user = tg.initDataUnsafe?.user;
+const telegramUser = tg.initDataUnsafe?.user;
 
-if(user){
- document.getElementById("username").textContent =
- user.first_name || "বন্ধু";
-
- document.getElementById("userid").textContent =
- user.id || "অজানা";
+function showStatus(message, isError=false){
+ const box = document.getElementById("status");
+ box.textContent = message;
+ box.className = isError ? "status error" : "status";
 }
-</script>
 
+function numberBn(value){
+ return Number(value || 0).toLocaleString("bn-BD");
+}
+
+function showProfile(profile){
+ document.getElementById("balance").textContent =
+  "৳ " + numberBn(profile.balance);
+
+ document.getElementById("completed").textContent =
+  numberBn(profile.completed_tasks);
+
+ document.getElementById("referrals").textContent =
+  numberBn(profile.referral_count);
+
+ if(profile.referral_code){
+  referralUrl =
+   "https://t.me/BDTaskHub2026Bot?start=ref_" +
+   encodeURIComponent(profile.referral_code);
+
+  document.getElementById("referralLink").textContent =
+   "আপনার রেফারেল লিংক প্রস্তুত।";
+
+  document.getElementById("referralArea").classList.remove("hidden");
+ }
+}
+
+async function connectAccount(){
+ try{
+  if(!telegramUser || !tg.initData){
+   showStatus(
+    "অ্যাকাউন্ট সংযুক্ত হয়নি। Telegram-এর BD Task Hub Mini App থেকে খুলুন।",
+    true
+   );
+   return;
+  }
+
+  document.getElementById("username").textContent =
+   telegramUser.first_name || "বন্ধু";
+
+  document.getElementById("userid").textContent =
+   telegramUser.id || "অজানা";
+
+  const loginResponse = await fetch(API + "/api/auth/telegram", {
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({init_data:tg.initData})
+  });
+
+  const loginData = await loginResponse.json();
+
+  if(!loginResponse.ok || !loginData.access_token){
+   throw new Error(loginData.detail || "Telegram লগইন সফল হয়নি।");
+  }
+
+  const token = loginData.access_token;
+
+  const profileResponse = await fetch(API + "/api/me", {
+   method:"GET",
+   headers:{
+    "Authorization":"Bearer " + token
+   }
+  });
+
+  const profileData = await profileResponse.json();
+
+  if(!profileResponse.ok){
+   throw new Error(profileData.detail || "প্রোফাইল লোড হয়নি।");
+  }
+
+  const profile = profileData.user || profileData;
+  showProfile(profile);
+
+  showStatus("আপনার অ্যাকাউন্ট সফলভাবে সংযুক্ত হয়েছে।");
+
+ }catch(error){
+  console.error(error);
+  showStatus(
+   "সংযোগে সমস্যা হয়েছে: " + error.message,
+   true
+  );
+ }
+}
+
+async function copyReferral(){
+ if(!referralUrl) return;
+
+ try{
+  await navigator.clipboard.writeText(referralUrl);
+  tg.showAlert("রেফারেল লিংক কপি হয়েছে!");
+ }catch(error){
+  tg.showAlert("লিংক কপি করা যায়নি।");
+ }
+}
+
+connectAccount();
+</script>
 </body>
 </html>
