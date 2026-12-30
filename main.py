@@ -30,7 +30,7 @@ MONETAG_REQUEST_VAR = "bd_task_hub_reward"
 
 
 # ==================================
-# DATABASE
+# DATABASE STARTUP
 # ==================================
 
 @asynccontextmanager
@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BD Task Hub API",
-    version="1.3.0",
+    version="1.4.0",
     lifespan=lifespan
 )
 
@@ -60,6 +60,31 @@ class TelegramLogin(BaseModel):
 
 
 # ==================================
+# USER STATISTICS
+# ==================================
+
+def get_user_statistics(user, db):
+    completed_tasks = db.query(
+        models.TaskSubmission
+    ).filter(
+        models.TaskSubmission.user_id == user.id,
+        models.TaskSubmission.status == "approved"
+    ).count()
+
+    referral_count = db.query(
+        models.Referral
+    ).filter(
+        models.Referral.referrer_id == user.id
+    ).count()
+
+    return {
+        "balance": float(user.balance or 0.0),
+        "completed_tasks": completed_tasks,
+        "referral_count": referral_count
+    }
+
+
+# ==================================
 # AUTHENTICATION
 # ==================================
 
@@ -68,7 +93,10 @@ def get_current_user(
     db: Session = Depends(get_db)
 ):
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(401, "Authentication required")
+        raise HTTPException(
+            401,
+            "Authentication required"
+        )
 
     token = authorization[7:]
 
@@ -81,14 +109,20 @@ def get_current_user(
         )
 
     if not user_id:
-        raise HTTPException(401, "Invalid or expired session")
+        raise HTTPException(
+            401,
+            "Invalid or expired session"
+        )
 
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
 
     if not user or user.is_banned:
-        raise HTTPException(403, "Account unavailable")
+        raise HTTPException(
+            403,
+            "Account unavailable"
+        )
 
     return user
 
@@ -102,12 +136,18 @@ def verify_admin_key(admin_key: str):
             "Admin security is not configured"
         )
 
-    if not admin_key or not hmac.compare_digest(admin_key, secret):
-        raise HTTPException(403, "Admin access denied")
+    if not admin_key or not hmac.compare_digest(
+        admin_key,
+        secret
+    ):
+        raise HTTPException(
+            403,
+            "Admin access denied"
+        )
 
 
 # ==================================
-# HOME
+# HOME / HEALTH / INFO
 # ==================================
 
 @app.get("/")
@@ -115,13 +155,16 @@ def home():
     return {
         "status": "success",
         "app": "BD Task Hub",
-        "message": "Backend is running"
+        "message": "Backend is running",
+        "version": "1.4.0"
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy"
+    }
 
 
 @app.get("/api/info")
@@ -130,7 +173,7 @@ def app_info():
         "name": "BD Task Hub",
         "platform": "Telegram Mini App",
         "backend": "FastAPI",
-        "version": "1.3.0"
+        "version": "1.4.0"
     }
 
 
@@ -144,7 +187,9 @@ def telegram_login(
     db: Session = Depends(get_db)
 ):
     try:
-        telegram_user = verify_telegram_init_data(data.init_data)
+        telegram_user = verify_telegram_init_data(
+            data.init_data
+        )
     except ValueError:
         raise HTTPException(
             500,
@@ -164,21 +209,33 @@ def telegram_login(
     ).first()
 
     if user and user.is_banned:
-        raise HTTPException(403, "Account suspended")
+        raise HTTPException(
+            403,
+            "Account suspended"
+        )
 
+    # Create new user
     if not user:
-        start_param = telegram_user.get("_start_param") or ""
+        start_param = telegram_user.get(
+            "_start_param"
+        ) or ""
+
         referrer = None
 
         if start_param.startswith("ref_"):
             referral_code = start_param[4:].strip()
 
             if referral_code:
-                referrer = db.query(models.User).filter(
+                referrer = db.query(
+                    models.User
+                ).filter(
                     models.User.referral_code == referral_code
                 ).with_for_update().first()
 
-                if referrer and referrer.telegram_id == telegram_id:
+                if (
+                    referrer
+                    and referrer.telegram_id == telegram_id
+                ):
                     referrer = None
 
         try:
@@ -196,25 +253,34 @@ def telegram_login(
             db.add(user)
             db.flush()
 
+            # Give referral reward once
             if referrer:
-                referrer.balance = (
-                    referrer.balance or 0.0
-                ) + REFERRAL_REWARD
+                existing_referral = db.query(
+                    models.Referral
+                ).filter(
+                    models.Referral.referred_user_id == user.id
+                ).first()
 
-                db.add(models.Referral(
-                    referrer_id=referrer.id,
-                    referred_user_id=user.id,
-                    reward=REFERRAL_REWARD
-                ))
-
-                db.add(models.Transaction(
-                    user_id=referrer.id,
-                    amount=REFERRAL_REWARD,
-                    transaction_type="referral_bonus",
-                    description=(
-                        f"Referral bonus for new user #{user.id}"
+                if not existing_referral:
+                    referrer.balance = (
+                        float(referrer.balance or 0.0)
+                        + REFERRAL_REWARD
                     )
-                ))
+
+                    db.add(models.Referral(
+                        referrer_id=referrer.id,
+                        referred_user_id=user.id,
+                        reward=REFERRAL_REWARD
+                    ))
+
+                    db.add(models.Transaction(
+                        user_id=referrer.id,
+                        amount=REFERRAL_REWARD,
+                        transaction_type="referral_bonus",
+                        description=(
+                            f"Referral bonus for new user #{user.id}"
+                        )
+                    ))
 
             db.commit()
             db.refresh(user)
@@ -222,7 +288,9 @@ def telegram_login(
         except Exception:
             db.rollback()
 
-            existing_user = db.query(models.User).filter(
+            existing_user = db.query(
+                models.User
+            ).filter(
                 models.User.telegram_id == telegram_id
             ).first()
 
@@ -236,6 +304,8 @@ def telegram_login(
 
     token = create_access_token(user.id)
 
+    statistics = get_user_statistics(user, db)
+
     return {
         "status": "success",
         "access_token": token,
@@ -245,8 +315,8 @@ def telegram_login(
             "telegram_id": user.telegram_id,
             "username": user.username,
             "first_name": user.first_name,
-            "balance": user.balance,
-            "referral_code": user.referral_code
+            "referral_code": user.referral_code,
+            **statistics
         }
     }
 
@@ -257,8 +327,11 @@ def telegram_login(
 
 @app.get("/api/me")
 def my_profile(
-    user: models.User = Depends(get_current_user)
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
 ):
+    statistics = get_user_statistics(user, db)
+
     return {
         "status": "success",
         "user": {
@@ -266,8 +339,8 @@ def my_profile(
             "telegram_id": user.telegram_id,
             "username": user.username,
             "first_name": user.first_name,
-            "balance": user.balance,
-            "referral_code": user.referral_code
+            "referral_code": user.referral_code,
+            **statistics
         }
     }
 
@@ -330,7 +403,10 @@ def monetag_postback(
 ):
     configured_secret = os.getenv("POSTBACK_SECRET")
 
-    if not configured_secret or len(configured_secret) < 32:
+    if (
+        not configured_secret
+        or len(configured_secret) < 32
+    ):
         raise HTTPException(
             503,
             "Postback security not configured"
@@ -340,28 +416,55 @@ def monetag_postback(
         secret,
         configured_secret
     ):
-        raise HTTPException(403, "Invalid postback secret")
+        raise HTTPException(
+            403,
+            "Invalid postback secret"
+        )
 
     if not ymid or len(ymid) > 120:
-        raise HTTPException(400, "Invalid ymid")
+        raise HTTPException(
+            400,
+            "Invalid ymid"
+        )
 
     if not telegram_id:
-        raise HTTPException(400, "Telegram ID missing")
+        raise HTTPException(
+            400,
+            "Telegram ID missing"
+        )
 
     if zone_id != MONETAG_ZONE_ID:
-        raise HTTPException(400, "Invalid zone")
+        raise HTTPException(
+            400,
+            "Invalid zone"
+        )
 
     if event_type not in ["impression", "click"]:
-        raise HTTPException(400, "Invalid event type")
+        raise HTTPException(
+            400,
+            "Invalid event type"
+        )
 
     if reward_event_type not in ["valued", "non_valued"]:
-        raise HTTPException(400, "Invalid reward event")
+        raise HTTPException(
+            400,
+            "Invalid reward event"
+        )
 
-    if not math.isfinite(estimated_price) or estimated_price < 0:
-        raise HTTPException(400, "Invalid estimated price")
+    if (
+        not math.isfinite(estimated_price)
+        or estimated_price < 0
+    ):
+        raise HTTPException(
+            400,
+            "Invalid estimated price"
+        )
 
     if request_var != MONETAG_REQUEST_VAR:
-        raise HTTPException(400, "Invalid ad placement")
+        raise HTTPException(
+            400,
+            "Invalid ad placement"
+        )
 
     try:
         ad_session = db.query(
@@ -377,35 +480,51 @@ def monetag_postback(
             )
 
         if ad_session.telegram_id != telegram_id:
-            raise HTTPException(403, "Telegram ID mismatch")
+            raise HTTPException(
+                403,
+                "Telegram ID mismatch"
+            )
 
         if ad_session.zone_id != zone_id:
-            raise HTTPException(403, "Zone mismatch")
+            raise HTTPException(
+                403,
+                "Zone mismatch"
+            )
 
         if ad_session.request_var != request_var:
-            raise HTTPException(403, "Placement mismatch")
+            raise HTTPException(
+                403,
+                "Placement mismatch"
+            )
 
-        # Save event details
+        # Save the latest event details
         ad_session.sub_zone_id = sub_zone_id
         ad_session.event_type = event_type
         ad_session.reward_event_type = reward_event_type
         ad_session.estimated_price = estimated_price
 
-        # Pay only once for a valued event
+        # Reward only a valued impression, once per session
         if (
-            reward_event_type == "valued"
+            event_type == "impression"
+            and reward_event_type == "valued"
             and not ad_session.rewarded
         ):
-            user = db.query(models.User).filter(
+            user = db.query(
+                models.User
+            ).filter(
                 models.User.telegram_id == telegram_id
             ).with_for_update().first()
 
             if not user or user.is_banned:
-                raise HTTPException(404, "User unavailable")
+                raise HTTPException(
+                    404,
+                    "User unavailable"
+                )
 
             user.balance = (
-                user.balance or 0.0
-            ) + AD_REWARD
+                float(user.balance or 0.0)
+                + AD_REWARD
+            )
 
             ad_session.rewarded = True
             ad_session.reward_amount = AD_REWARD
@@ -442,8 +561,12 @@ def monetag_postback(
 # ==================================
 
 @app.get("/api/tasks")
-def get_tasks(db: Session = Depends(get_db)):
-    tasks = db.query(models.Task).filter(
+def get_tasks(
+    db: Session = Depends(get_db)
+):
+    tasks = db.query(
+        models.Task
+    ).filter(
         models.Task.is_active.is_(True)
     ).order_by(
         models.Task.id.desc()
@@ -467,13 +590,18 @@ def get_task(
     task_id: int,
     db: Session = Depends(get_db)
 ):
-    task = db.query(models.Task).filter(
+    task = db.query(
+        models.Task
+    ).filter(
         models.Task.id == task_id,
         models.Task.is_active.is_(True)
     ).first()
 
     if not task:
-        raise HTTPException(404, "Task not found")
+        raise HTTPException(
+            404,
+            "Task not found"
+        )
 
     return {
         "id": task.id,
@@ -492,7 +620,10 @@ def get_task(
 @app.post("/api/admin/tasks")
 def create_task(
     data: TaskCreate,
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
@@ -515,7 +646,10 @@ def create_task(
         db.refresh(task)
     except Exception:
         db.rollback()
-        raise HTTPException(500, "Could not create task")
+        raise HTTPException(
+            500,
+            "Could not create task"
+        )
 
     return {
         "status": "success",
@@ -532,19 +666,29 @@ def create_task(
 def update_task(
     task_id: int,
     data: TaskUpdate,
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
 
-    task = db.query(models.Task).filter(
+    task = db.query(
+        models.Task
+    ).filter(
         models.Task.id == task_id
     ).first()
 
     if not task:
-        raise HTTPException(404, "Task not found")
+        raise HTTPException(
+            404,
+            "Task not found"
+        )
 
-    updates = data.model_dump(exclude_unset=True)
+    updates = data.model_dump(
+        exclude_unset=True
+    )
 
     for key, value in updates.items():
         setattr(task, key, value)
@@ -554,7 +698,10 @@ def update_task(
         db.refresh(task)
     except Exception:
         db.rollback()
-        raise HTTPException(500, "Could not update task")
+        raise HTTPException(
+            500,
+            "Could not update task"
+        )
 
     return {
         "status": "success",
@@ -569,12 +716,17 @@ def update_task(
 
 @app.get("/api/admin/tasks")
 def admin_tasks(
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
 
-    tasks = db.query(models.Task).order_by(
+    tasks = db.query(
+        models.Task
+    ).order_by(
         models.Task.id.desc()
     ).all()
 
@@ -599,13 +751,18 @@ def submit_task(
     user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    task = db.query(models.Task).filter(
+    task = db.query(
+        models.Task
+    ).filter(
         models.Task.id == data.task_id,
         models.Task.is_active.is_(True)
     ).first()
 
     if not task:
-        raise HTTPException(404, "Task not found")
+        raise HTTPException(
+            404,
+            "Task not found"
+        )
 
     existing = db.query(
         models.TaskSubmission
@@ -653,7 +810,10 @@ def submit_task(
 
 @app.get("/api/admin/submissions")
 def get_submissions(
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
@@ -684,7 +844,10 @@ def get_submissions(
 @app.post("/api/admin/submissions/{submission_id}/approve")
 def approve_submission(
     submission_id: int,
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
@@ -697,27 +860,41 @@ def approve_submission(
         ).with_for_update().first()
 
         if not submission:
-            raise HTTPException(404, "Submission not found")
+            raise HTTPException(
+                404,
+                "Submission not found"
+            )
 
         if submission.status != "pending":
-            raise HTTPException(409, "Submission already reviewed")
+            raise HTTPException(
+                409,
+                "Submission already reviewed"
+            )
 
-        user = db.query(models.User).filter(
+        user = db.query(
+            models.User
+        ).filter(
             models.User.id == submission.user_id
         ).with_for_update().first()
 
-        task = db.query(models.Task).filter(
+        task = db.query(
+            models.Task
+        ).filter(
             models.Task.id == submission.task_id
         ).first()
 
         if not user or not task:
-            raise HTTPException(404, "User or task not found")
+            raise HTTPException(
+                404,
+                "User or task not found"
+            )
 
-        reward = task.reward
+        reward = float(task.reward)
 
         user.balance = (
-            user.balance or 0.0
-        ) + reward
+            float(user.balance or 0.0)
+            + reward
+        )
 
         submission.status = "approved"
 
@@ -755,7 +932,10 @@ def approve_submission(
 @app.post("/api/admin/submissions/{submission_id}/reject")
 def reject_submission(
     submission_id: int,
-    admin_key: str = Header(None, alias="X-Admin-Key"),
+    admin_key: str = Header(
+        None,
+        alias="X-Admin-Key"
+    ),
     db: Session = Depends(get_db)
 ):
     verify_admin_key(admin_key)
@@ -768,10 +948,16 @@ def reject_submission(
         ).with_for_update().first()
 
         if not submission:
-            raise HTTPException(404, "Submission not found")
+            raise HTTPException(
+                404,
+                "Submission not found"
+            )
 
         if submission.status != "pending":
-            raise HTTPException(409, "Submission already reviewed")
+            raise HTTPException(
+                409,
+                "Submission already reviewed"
+            )
 
         submission.status = "rejected"
         db.commit()
@@ -812,7 +998,7 @@ def get_my_transactions(
 
     return {
         "status": "success",
-        "balance": user.balance,
+        "balance": float(user.balance or 0.0),
         "total_transactions": len(transactions),
         "transactions": [
             {
