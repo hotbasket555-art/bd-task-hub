@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123d2c">
+<title>BD Task Hub Admin</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f0;color:#17251f;font-family:Arial,sans-serif}
+.app{max-width:650px;margin:auto;padding:18px}
+header{background:#123d2c;color:white;padding:20px;border-radius:16px}
+h1{margin:0;font-size:23px}
+h2{font-size:19px}
+.card{background:white;padding:17px;border-radius:13px;margin:14px 0}
+input,select{width:100%;padding:13px;border:1px solid #ccd6ce;border-radius:9px;margin:8px 0 14px;font-size:15px}
+button{border:0;border-radius:9px;padding:12px 15px;font-size:14px;cursor:pointer}
+.primary{background:#123d2c;color:white;width:100%}
+.approve{background:#168044;color:white}
+.reject{background:#b52d2d;color:white}
+.secondary{background:#e5eee7;color:#123d2c}
+.actions{display:flex;gap:9px;margin-top:12px}
+.actions button{flex:1}
+.status{background:#e5eee7;padding:12px;border-radius:9px;font-size:13px;margin:12px 0}
+.error{background:#ffe8e8;color:#a32222}
+.hidden{display:none}
+.item{background:white;padding:15px;border-radius:12px;margin:12px 0;line-height:1.8;font-size:14px}
+.muted{color:#718078;font-size:12px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:15px 0}
+.tabs button{background:#e5eee7;color:#123d2c}
+.tabs button.active{background:#123d2c;color:white}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+<h1>BD Task Hub</h1>
+<p>Admin Control Panel</p>
+</header>
+
+<div id="loginBox" class="card">
+<h2>🔐 Admin Login</h2>
+<label>Admin Key</label>
+<input id="adminKey" type="password" placeholder="আপনার Admin Key লিখুন">
+<button class="primary" onclick="login()">Login</button>
+<div id="loginStatus" class="status">Admin Key গোপন রাখুন।</div>
+</div>
+
+<div id="dashboard" class="hidden">
+
+<div class="status" id="mainStatus">Admin Panel সংযুক্ত।</div>
+
+<div class="tabs">
+<button class="active" onclick="loadWithdrawals('pending',this)">Pending</button>
+<button onclick="loadWithdrawals('approved',this)">Approved</button>
+<button onclick="loadWithdrawals('rejected',this)">Rejected</button>
+<button onclick="loadWithdrawals('all',this)">All</button>
+</div>
+
+<h2>💸 Withdrawal Requests</h2>
+<div id="requestList">
+<div class="card">তথ্য লোড হচ্ছে...</div>
+</div>
+
+<button class="secondary" onclick="refresh()">↻ Refresh</button>
+<button class="secondary" onclick="logout()">Logout</button>
+
+</div>
+</div>
+
+<script>
+const API="https://bd-task-hub-api.onrender.com";
+let adminKey="";
+
+function message(id,text,error=false){
+ const el=document.getElementById(id);
+ el.textContent=text;
+ el.className=error?"status error":"status";
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ })[c]);
+}
+
+function money(value){
+ return "৳ "+Number(value||0).toLocaleString("bn-BD");
+}
+
+async function request(path,method="GET"){
+ const response=await fetch(API+path,{
+  method,
+  headers:{
+   "X-Admin-Key":adminKey,
+   "Content-Type":"application/json"
+  }
+ });
+
+ const text=await response.text();
+ let data;
+ try{data=JSON.parse(text)}catch(e){data=text}
+
+ if(!response.ok){
+  throw new Error(
+   typeof data==="object"?(data.detail||"Request ব্যর্থ হয়েছে"):data
+  );
+ }
+ return data;
+}
+
+async function login(){
+ const key=document.getElementById("adminKey").value.trim();
+
+ if(!key){
+  message("loginStatus","Admin Key লিখুন।",true);
+  return;
+ }
+
+ adminKey=key;
+
+ try{
+  await loadWithdrawals("pending",null,true);
+  document.getElementById("loginBox").classList.add("hidden");
+  document.getElementById("dashboard").classList.remove("hidden");
+  message("mainStatus","Admin Login সফল হয়েছে।");
+ }catch(error){
+  adminKey="";
+  message("loginStatus","Login ব্যর্থ: "+error.message,true);
+ }
+}
+
+function logout(){
+ adminKey="";
+ document.getElementById("adminKey").value="";
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("loginBox").classList.remove("hidden");
+}
+
+function getRows(data){
+ if(Array.isArray(data)) return data;
+ if(data && Array.isArray(data.withdrawals)) return data.withdrawals;
+ if(data && Array.isArray(data.items)) return data.items;
+ return [];
+}
+
+async function loadWithdrawals(status,button,first=false){
+ if(!adminKey)return;
+
+ if(button){
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));
+  button.classList.add("active");
+ }
+
+ const container=document.getElementById("requestList");
+ container.innerHTML='<div class="card">লোড হচ্ছে...</div>';
+
+ try{
+  const data=await request(
+   "/api/admin/withdrawals?status="+encodeURIComponent(status)
+  );
+
+  const rows=getRows(data);
+
+  if(!rows.length){
+   container.innerHTML='<div class="card">এই বিভাগে কোনো Request নেই।</div>';
+   return;
+  }
+
+  container.innerHTML=rows.map(item=>{
+   const id=Number(item.id);
+   const method={
+    bkash:"বিকাশ",
+    nagad:"নগদ",
+    rocket:"রকেট"
+   }[String(item.payment_method||"").toLowerCase()]
+    ||escapeHTML(item.payment_method);
+
+   const currentStatus=String(item.status||"pending").toLowerCase();
+
+   let actions="";
+   if(currentStatus==="pending"){
+    actions=`
+     <div class="actions">
+      <button class="approve" onclick="processRequest(${id},'approve')">Approve</button>
+      <button class="reject" onclick="processRequest(${id},'reject')">Reject</button>
+     </div>`;
+   }
+
+   return `
+    <div class="item">
+     <strong>Request #${id}</strong><br>
+     <strong>${money(item.amount)}</strong><br>
+     মাধ্যম: ${method}<br>
+     অ্যাকাউন্ট: ${escapeHTML(item.account_number)}<br>
+     User ID: ${escapeHTML(item.user_id)}<br>
+     Status: ${escapeHTML(currentStatus)}<br>
+     <span class="muted">${escapeHTML(item.created_at||"")}</span>
+     ${actions}
+    </div>`;
+  }).join("");
+
+ }catch(error){
+  container.innerHTML=
+   '<div class="status error">তথ্য পাওয়া যায়নি: '+
+   escapeHTML(error.message)+'</div>';
+  if(first)throw error;
+ }
+}
+
+async function processRequest(id,action){
+ const word=action==="approve"?"Approve":"Reject";
+
+ if(!confirm("আপনি কি Request #"+id+" "+word+" করতে চান?")){
+  return;
+ }
+
+ try{
+  const result=await request(
+   "/api/admin/withdrawals/"+id+"/"+action,
+   "POST"
+  );
+
+  alert("Request "+word+" সফল হয়েছে।");
+  refresh();
+
+ }catch(error){
+  alert("সমস্যা: "+error.message);
+ }
+}
+
+function refresh(){
+ const active=document.querySelector(".tabs button.active");
+ const status=active?active.textContent.toLowerCase():"pending";
+ loadWithdrawals(status,null);
+}
+</script>
+</body>
+</html>
