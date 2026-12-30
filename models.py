@@ -10,9 +10,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint
 )
-from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-
 from database import Base
 
 
@@ -90,4 +88,27 @@ class Referral(Base):
     referrer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     referred_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     reward = Column(Float, default=0.0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class MonetagPostback(Base):
+    __tablename__ = "monetag_postbacks"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    # One record per ad show
+    ymid = Column(String(120), unique=True, index=True, nullable=False)
+
+    telegram_id = Column(String, nullable=True)
+    zone_id = Column(Integer, nullable=True)
+    sub_zone_id = Column(Integer, nullable=True)
+
+    event_type = Column(String, nullable=True)
+    reward_event_type = Column(String, nullable=True)
+    estimated_price = Column(Float, default=0.0)
+    request_var = Column(String, nullable=True)
+
+    rewarded = Column(Boolean, default=False)
+    reward_amount = Column(Float, default=0.0)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
