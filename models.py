@@ -96,7 +96,6 @@ class MonetagPostback(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
-    # One record per ad show
     ymid = Column(String(120), unique=True, index=True, nullable=False)
 
     telegram_id = Column(String, nullable=True)
@@ -112,6 +111,8 @@ class MonetagPostback(Base):
     reward_amount = Column(Float, default=0.0)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class TelegramJoinReward(Base):
     __tablename__ = "telegram_join_rewards"
 
