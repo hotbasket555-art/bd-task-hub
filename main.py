@@ -2,15 +2,9 @@
 import os
 import hmac
 import secrets
-
 from contextlib import asynccontextmanager
 
-from fastapi import (
-    FastAPI,
-    Depends,
-    HTTPException,
-    Header
-)
+from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -19,20 +13,12 @@ from database import Base, engine, get_db
 import models
 
 from auth import verify_telegram_init_data
-from security import (
-    create_access_token,
-    verify_access_token
-)
-from schemas import (
-    TaskCreate,
-    TaskUpdate,
-    TaskSubmissionCreate
-)
+from security import create_access_token, verify_access_token
+from schemas import TaskCreate, TaskUpdate, TaskSubmissionCreate
 
 
-# --------------------------------
-# DATABASE STARTUP
-# --------------------------------
+REFERRAL_REWARD = 25.0
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -42,14 +28,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="BD Task Hub API",
-    version="1.1.0",
+    version="1.2.0",
     lifespan=lifespan
 )
 
-
-# --------------------------------
-# CORS
-# --------------------------------
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,10 +41,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-# --------------------------------
-# REQUEST SCHEMAS
-# --------------------------------
 
 class TelegramLogin(BaseModel):
     init_data: str
@@ -77,36 +55,24 @@ def get_current_user(
     db: Session = Depends(get_db)
 ):
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required"
-        )
+        raise HTTPException(401, "Authentication required")
 
     token = authorization[7:]
 
     try:
         user_id = verify_access_token(token)
     except ValueError:
-        raise HTTPException(
-            status_code=500,
-            detail="Authentication configuration missing"
-        )
+        raise HTTPException(500, "Authentication configuration missing")
 
     if not user_id:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired session"
-        )
+        raise HTTPException(401, "Invalid or expired session")
 
     user = db.query(models.User).filter(
         models.User.id == user_id
     ).first()
 
     if not user or user.is_banned:
-        raise HTTPException(
-            status_code=403,
-            detail="Account unavailable"
-        )
+        raise HTTPException(403, "Account unavailable")
 
     return user
 
@@ -115,23 +81,14 @@ def verify_admin_key(admin_key: str):
     secret = os.getenv("ADMIN_KEY")
 
     if not secret or len(secret) < 32:
-        raise HTTPException(
-            status_code=500,
-            detail="Admin security is not configured"
-        )
+        raise HTTPException(500, "Admin security is not configured")
 
-    if not admin_key or not hmac.compare_digest(
-        admin_key,
-        secret
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail="Admin access denied"
-        )
+    if not admin_key or not hmac.compare_digest(admin_key, secret):
+        raise HTTPException(403, "Admin access denied")
 
 
 # --------------------------------
-# HOME AND HEALTH
+# HOME
 # --------------------------------
 
 @app.get("/")
@@ -158,7 +115,7 @@ def app_info():
 
 
 # --------------------------------
-# TELEGRAM LOGIN
+# TELEGRAM LOGIN + REFERRAL
 # --------------------------------
 
 @app.post("/api/auth/telegram")
@@ -167,20 +124,12 @@ def telegram_login(
     db: Session = Depends(get_db)
 ):
     try:
-        telegram_user = verify_telegram_init_data(
-            data.init_data
-        )
+        telegram_user = verify_telegram_init_data(data.init_data)
     except ValueError:
-        raise HTTPException(
-            status_code=500,
-            detail="Telegram bot configuration missing"
-        )
+        raise HTTPException(500, "Telegram bot configuration missing")
 
     if not telegram_user:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid Telegram authentication"
-        )
+        raise HTTPException(401, "Invalid Telegram authentication")
 
     telegram_id = str(telegram_user["id"])
 
@@ -189,30 +138,75 @@ def telegram_login(
     ).first()
 
     if user and user.is_banned:
-        raise HTTPException(
-            status_code=403,
-            detail="Account suspended"
-        )
+        raise HTTPException(403, "Account suspended")
 
     if not user:
-        user = models.User(
-            telegram_id=telegram_id,
-            username=telegram_user.get("username"),
-            first_name=telegram_user.get("first_name"),
-            balance=0.0,
-            referral_code=secrets.token_urlsafe(8)
-        )
+        start_param = telegram_user.get("_start_param") or ""
+        referrer = None
+
+        if start_param.startswith("ref_"):
+            referral_code = start_param[4:].strip()
+
+            if referral_code:
+                referrer = db.query(models.User).filter(
+                    models.User.referral_code == referral_code
+                ).with_for_update().first()
+
+                if referrer and referrer.telegram_id == telegram_id:
+                    referrer = None
 
         try:
+            user = models.User(
+                telegram_id=telegram_id,
+                username=telegram_user.get("username"),
+                first_name=telegram_user.get("first_name"),
+                balance=0.0,
+                referral_code=secrets.token_urlsafe(8)
+            )
+
+            if referrer:
+                user.referred_by = referrer.referral_code
+
             db.add(user)
+            db.flush()
+
+            if referrer:
+                existing_referral = db.query(models.Referral).filter(
+                    models.Referral.referred_user_id == user.id
+                ).first()
+
+                if not existing_referral:
+                    referrer.balance = (
+                        referrer.balance or 0
+                    ) + REFERRAL_REWARD
+
+                    db.add(models.Referral(
+                        referrer_id=referrer.id,
+                        referred_user_id=user.id,
+                        reward=REFERRAL_REWARD
+                    ))
+
+                    db.add(models.Transaction(
+                        user_id=referrer.id,
+                        amount=REFERRAL_REWARD,
+                        transaction_type="referral_bonus",
+                        description=f"Referral bonus for new user #{user.id}"
+                    ))
+
             db.commit()
             db.refresh(user)
+
         except Exception:
             db.rollback()
-            raise HTTPException(
-                status_code=500,
-                detail="Could not create user"
-            )
+
+            existing_user = db.query(models.User).filter(
+                models.User.telegram_id == telegram_id
+            ).first()
+
+            if existing_user and not existing_user.is_banned:
+                user = existing_user
+            else:
+                raise HTTPException(500, "Could not create user")
 
     token = create_access_token(user.id)
 
@@ -236,9 +230,7 @@ def telegram_login(
 # --------------------------------
 
 @app.get("/api/me")
-def my_profile(
-    user: models.User = Depends(get_current_user)
-):
+def my_profile(user: models.User = Depends(get_current_user)):
     return {
         "status": "success",
         "user": {
@@ -253,18 +245,14 @@ def my_profile(
 
 
 # --------------------------------
-# PUBLIC TASK LIST
+# PUBLIC TASKS
 # --------------------------------
 
 @app.get("/api/tasks")
-def get_tasks(
-    db: Session = Depends(get_db)
-):
+def get_tasks(db: Session = Depends(get_db)):
     tasks = db.query(models.Task).filter(
         models.Task.is_active.is_(True)
-    ).order_by(
-        models.Task.id.desc()
-    ).all()
+    ).order_by(models.Task.id.desc()).all()
 
     return [
         {
@@ -280,10 +268,7 @@ def get_tasks(
 
 
 @app.get("/api/task/{task_id}")
-def get_task(
-    task_id: int,
-    db: Session = Depends(get_db)
-):
+def get_task(task_id: int, db: Session = Depends(get_db)):
     task = db.query(models.Task).filter(
         models.Task.id == task_id,
         models.Task.is_active.is_(True)
@@ -424,16 +409,11 @@ def submit_task(
     existing = db.query(models.TaskSubmission).filter(
         models.TaskSubmission.user_id == user.id,
         models.TaskSubmission.task_id == task.id,
-        models.TaskSubmission.status.in_(
-            ["pending", "approved"]
-        )
+        models.TaskSubmission.status.in_(["pending", "approved"])
     ).first()
 
     if existing:
-        raise HTTPException(
-            409,
-            "You have already submitted this task"
-        )
+        raise HTTPException(409, "You have already submitted this task")
 
     submission = models.TaskSubmission(
         user_id=user.id,
@@ -467,13 +447,9 @@ def get_submissions(
 ):
     verify_admin_key(admin_key)
 
-    submissions = db.query(
-        models.TaskSubmission
-    ).filter(
+    submissions = db.query(models.TaskSubmission).filter(
         models.TaskSubmission.status == "pending"
-    ).order_by(
-        models.TaskSubmission.id.asc()
-    ).all()
+    ).order_by(models.TaskSubmission.id.asc()).all()
 
     return [
         {
@@ -499,9 +475,7 @@ def approve_submission(
     verify_admin_key(admin_key)
 
     try:
-        submission = db.query(
-            models.TaskSubmission
-        ).filter(
+        submission = db.query(models.TaskSubmission).filter(
             models.TaskSubmission.id == submission_id
         ).with_for_update().first()
 
@@ -509,10 +483,7 @@ def approve_submission(
             raise HTTPException(404, "Submission not found")
 
         if submission.status != "pending":
-            raise HTTPException(
-                409,
-                "Submission already reviewed"
-            )
+            raise HTTPException(409, "Submission already reviewed")
 
         user = db.query(models.User).filter(
             models.User.id == submission.user_id
@@ -523,24 +494,19 @@ def approve_submission(
         ).first()
 
         if not user or not task:
-            raise HTTPException(
-                404,
-                "User or task not found"
-            )
+            raise HTTPException(404, "User or task not found")
 
         reward = task.reward
-
         user.balance = (user.balance or 0) + reward
         submission.status = "approved"
 
-        transaction = models.Transaction(
+        db.add(models.Transaction(
             user_id=user.id,
             amount=reward,
             transaction_type="task_reward",
             description=f"Reward for task #{task.id}"
-        )
+        ))
 
-        db.add(transaction)
         db.commit()
 
         return {
@@ -554,10 +520,7 @@ def approve_submission(
         raise
     except Exception:
         db.rollback()
-        raise HTTPException(
-            500,
-            "Could not approve submission"
-        )
+        raise HTTPException(500, "Could not approve submission")
 
 
 # --------------------------------
@@ -573,9 +536,7 @@ def reject_submission(
     verify_admin_key(admin_key)
 
     try:
-        submission = db.query(
-            models.TaskSubmission
-        ).filter(
+        submission = db.query(models.TaskSubmission).filter(
             models.TaskSubmission.id == submission_id
         ).with_for_update().first()
 
@@ -583,10 +544,7 @@ def reject_submission(
             raise HTTPException(404, "Submission not found")
 
         if submission.status != "pending":
-            raise HTTPException(
-                409,
-                "Submission already reviewed"
-            )
+            raise HTTPException(409, "Submission already reviewed")
 
         submission.status = "rejected"
         db.commit()
@@ -601,10 +559,7 @@ def reject_submission(
         raise
     except Exception:
         db.rollback()
-        raise HTTPException(
-            500,
-            "Could not reject submission"
-        )
+        raise HTTPException(500, "Could not reject submission")
 
 
 # --------------------------------
@@ -616,9 +571,7 @@ def get_my_transactions(
     user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    transactions = db.query(
-        models.Transaction
-    ).filter(
+    transactions = db.query(models.Transaction).filter(
         models.Transaction.user_id == user.id
     ).order_by(
         models.Transaction.id.desc()
