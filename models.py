@@ -112,3 +112,34 @@ class MonetagPostback(Base):
     reward_amount = Column(Float, default=0.0)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+class TelegramJoinReward(Base):
+    __tablename__ = "telegram_join_rewards"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "task_id",
+            name="uq_telegram_join_user_task"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False
+    )
+
+    task_id = Column(
+        Integer,
+        ForeignKey("tasks.id"),
+        nullable=False
+    )
+
+    amount = Column(Float, nullable=False, default=10.0)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
