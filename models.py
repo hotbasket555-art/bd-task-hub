@@ -7,7 +7,8 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
-    Text
+    Text,
+    UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -22,11 +23,9 @@ class User(Base):
     telegram_id = Column(String, unique=True, index=True, nullable=False)
     username = Column(String, nullable=True)
     first_name = Column(String, nullable=True)
-
     balance = Column(Float, default=0.0)
     referral_code = Column(String, unique=True, index=True)
     referred_by = Column(String, nullable=True)
-
     is_banned = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -38,11 +37,9 @@ class Task(Base):
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
     reward = Column(Float, default=0.0)
-
     task_type = Column(String, default="normal")
     target_url = Column(String, nullable=True)
     is_active = Column(Boolean, default=True)
-
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -52,7 +49,6 @@ class TaskSubmission(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False)
-
     status = Column(String, default="pending")
     submitted_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -62,11 +58,9 @@ class Transaction(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-
     amount = Column(Float, nullable=False)
     transaction_type = Column(String, nullable=False)
     description = Column(Text, nullable=True)
-
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -75,11 +69,9 @@ class Withdrawal(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-
     amount = Column(Float, nullable=False)
     payment_method = Column(String, nullable=False)
     account_number = Column(String, nullable=False)
-
     status = Column(String, default="pending")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -87,9 +79,15 @@ class Withdrawal(Base):
 class Referral(Base):
     __tablename__ = "referrals"
 
+    __table_args__ = (
+        UniqueConstraint(
+            "referred_user_id",
+            name="uq_referrals_referred_user"
+        ),
+    )
+
     id = Column(Integer, primary_key=True, index=True)
     referrer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     referred_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-
     reward = Column(Float, default=0.0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
