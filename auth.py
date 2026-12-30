@@ -4,7 +4,6 @@ import hmac
 import hashlib
 import json
 import time
-
 from urllib.parse import parse_qsl
 
 
@@ -69,7 +68,8 @@ def verify_telegram_init_data(init_data: str):
             return None
 
         user["_start_param"] = parsed_data.get("start_param")
-return user
+
+        return user
 
     except (ValueError, TypeError, json.JSONDecodeError):
         return None
